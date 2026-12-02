@@ -58,6 +58,15 @@ main{padding-bottom:96px}
 .sheet .shd{display:flex;justify-content:space-between;align-items:center;padding:16px 0;font-weight:700;font-size:18px;position:sticky;top:0;background:var(--card)}
 .sheet .shd button{background:none;border:0;color:var(--pr);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
 .sheet a{color:var(--pr)}
+.fl{position:fixed;inset:0;z-index:50;background:var(--bg);display:none;flex-direction:column}
+.fh{background:#2457d6;color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 14px}
+.fr{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.fr button{background:none;border:0;color:#fff;font-size:26px;width:32px;cursor:pointer}
+.fi{background:var(--card);color:var(--tx);border-radius:12px;padding:12px 14px}
+.fp{background:var(--card);padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));border-radius:16px 16px 0 0;box-shadow:0 -4px 16px rgba(0,0,0,.18)}
+.fc{position:relative;flex:1;min-height:0;background:#111;overflow:hidden}
+.shut{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);width:66px;height:66px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.35);cursor:pointer}
+.rt{position:absolute;top:12px;right:12px;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
 </style></head>
 <body><script>
 const DEMO={users:[{id:"u1",n:"Budi (Karyawan)",pn:"Budi"},{id:"u2",n:"Sari (Karyawan)",pn:"Sari"},{id:"u3",n:"Andi (Karyawan)",pn:"Andi"},{id:"admin",n:"Admin HR",pn:"Admin HR"}]};
@@ -92,7 +101,7 @@ async function loadNames(){
 }
 function dist(a,b,c,d){const R=6371000,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b);const h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 const pos0=()=>new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(ok,e=>no(new Error("Lokasi tidak dapat dibaca. Izinkan akses lokasi di browser.")),{enableHighAccuracy:true,timeout:15000,maximumAge:0}):no(new Error("Perangkat tidak mendukung lokasi.")));
-const pos=()=>{if(S.sim){const b=S.cfg.br[S.simB]||S.cfg.br[0];return Promise.resolve({coords:{latitude:+b.lat+0.0002,longitude:+b.lng+0.0002}})}return pos0()};
+const pos=()=>{if(S.sim){const o=S.simB<0?0.01:0.0002,b=S.cfg.br[Math.max(S.simB,0)]||S.cfg.br[0];return Promise.resolve({coords:{latitude:+b.lat+o,longitude:+b.lng+o}})}return pos0()};
 function selfie(){return new Promise((ok,no)=>{
   const i=document.createElement("input");i.type="file";i.accept="image/*";i.setAttribute("capture","user");i.style.cssText="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";document.body.appendChild(i);
   const end=()=>{clearTimeout(t);setTimeout(()=>i.remove(),1000)},t=setTimeout(()=>{end();no(new Error("Selfie tidak diterima. Silakan coba lagi."))},90000);
@@ -103,20 +112,6 @@ function selfie(){return new Promise((ok,no)=>{
   i.addEventListener("cancel",()=>{end();no(new Error("Selfie dibatalkan."))});
   i.click()})}
 const today=()=>S.att.find(a=>a.id===S.uid+"_"+dkey(new Date()));
-async function absen(kind){
-  if(S.busy)return;S.busy=true;S.msg=null;render();
-  try{
-    let ph=null;if(S.cfg.selfie)ph=await selfie();
-    const pp=await pos(),c=S.cfg;let b=null,d=1e9,nb=null,nd=1e9;
-    c.br.filter(x=>x.lat!==""&&x.lng!=="").forEach(x=>{const q=dist(+x.lat,+x.lng,pp.coords.latitude,pp.coords.longitude);if(q<nd){nd=q;nb=x}if(q<=x.r&&q<d){d=q;b=x}});
-    if(!b)throw new Error(nb?"Anda di luar area kerja. Lokasi terdekat: "+nb.n+" ("+Math.round(nd)+" m, batas "+nb.r+" m).":"Lokasi cabang belum diatur oleh HR.");
-    const n=new Date(),k=dkey(n),ref=S.db.collection("attendance").doc(S.uid+"_"+k);
-    if(kind==="in"){const late=Math.max(0,mins(hm(n))-mins(c.start)-c.grace);
-      await ref.set({uid:S.uid,date:k,month:k.slice(0,7),in:hm(n),late,br:b.n,dIn:Math.round(d),lat:pp.coords.latitude,lng:pp.coords.longitude,phIn:ph||""});S.done={kind:"in",time:hm(n),br:b.n,late,date:fd(n),ph}}
-    else{await ref.update({out:hm(n),brOut:b.n,dOut:Math.round(d),lat2:pp.coords.latitude,lng2:pp.coords.longitude,phOut:ph||""});S.done={kind:"out",time:hm(n),br:b.n,late:0,date:fd(n),ph}}
-  }catch(e){S.msg={t:"er",m:e.message||"Gagal menyimpan absen."}}
-  S.busy=false;render();
-}
 async function ajukan(){
   const f=$("#lf");const v=n=>f.querySelector("[name="+n+"]").value;
   if(!v("from")||!v("to")||v("to")<v("from")){S.msg={t:"er",m:"Tanggal belum benar."};return render()}
@@ -126,7 +121,7 @@ async function ajukan(){
 const decide=(id,s)=>S.db.collection("leaves").doc(id).update({status:s});
 async function simpan(){
   const f=$("#sf"),v=n=>f.querySelector("[name="+n+"]");
-  const c={br:readBr(),start:v("start").value,end:v("end").value,grace:+v("grace").value||0,selfie:v("selfie").checked,set:true};
+  const c={br:readBr(),start:v("start").value,end:v("end").value,grace:+v("grace").value||0,selfie:v("selfie").checked,out:v("out").checked,set:true};
   try{await S.db.doc("settings/office").set(c);S.msg={t:"ok",m:"Pengaturan tersimpan."}}catch(e){S.msg={t:"er",m:"Gagal menyimpan."}}render();
 }
 function readBr(){return [...document.querySelectorAll("#sf .br")].map(r=>{const g=k=>r.querySelector("[name="+k+"]").value;return{n:g("n").trim()||"Lokasi",lat:g("lat")===""?"":+g("lat"),lng:g("lng")===""?"":+g("lng"),r:Math.max(10,+g("r")||100)}})}
@@ -149,22 +144,22 @@ const greet=()=>{const h=new Date().getHours();return h<11?"pagi":h<15?"siang":h
 const go=t=>{S.tab=t;S.msg=null;S.sh=null;S.sd=null;render()},soon=n=>{S.msg={t:"wa",m:n+" akan tersedia saat modul HRIS ditambahkan."};render()};
 function vHome(){
   const t=today(),c=S.cfg,n=new Date(),dn=["Min","Sen","Sel","Rab","Kam","Jum","Sab"][n.getDay()],cl=!t?"":t.late>0?" red":" green",me=nm(S.uid);
-  const st=t?(t.out?"Anda telah clock out pada pukul "+t.out:"Anda telah berhasil clock in pada pukul "+t.in+(t.late>0?" (terlambat "+t.late+" menit)":"")):"Anda belum clock in hari ini";
+  const st=t?(t.out?"Anda telah clock out pada pukul "+t.out:"Anda telah berhasil clock in pada pukul "+t.in+(t.late>0?" (terlambat "+t.late+" menit)":"")+(t.ap==="menunggu"?" · menunggu persetujuan HR":"")):"Anda belum clock in hari ini";
   const it=[["🏖️","Cuti & Izin","go('cuti')"],["🗓️","Daftar Kehadiran","go('riwayat')"],["⏱️","Lembur","soon('Lembur')"],["🧾","Reimbursement","soon('Reimbursement')"],["💰","Slip Gaji","soon('Slip Gaji')"],["📅","Kalender","soon('Kalender')"],["🔁","Shift","soon('Shift')"],["⋯","Semua Aplikasi","soon('Aplikasi lainnya')"]];
   const an=S.ann.slice().sort((a,b)=>b.at-a.at).slice(0,3);
   return '<div class="hd"><div class="av">'+esc((me||"K")[0].toUpperCase())+'</div><div><div class="mu">Selamat '+greet()+',</div><b>'+esc((me||"Karyawan").toUpperCase())+"</b></div></div>"
   +'<div class="shift"><div class="h'+cl+'">Jadwal kerja untuk '+dn+", "+fd(n)+'</div><div style="padding:14px;text-align:center"><b style="font-size:20px">'+esc(t&&t.br?t.br:"Reguler")+'</b><div style="font-size:17px;margin:2px 0 4px">'+esc(c.start)+" - "+esc(c.end)+'</div><div class="mu" id="clk" style="margin-bottom:10px"></div>'
-  +'<div class="cio"><button '+(t||S.busy?"disabled":"")+' onclick="absen(\'in\')">⤵ Clock in</button><button '+(!t||t.out||S.busy?"disabled":"")+' onclick="absen(\'out\')">Clock out ⤴</button></div><p style="margin:10px 0 0">'+esc(st)+"</p>"+(c.selfie?'<p class="mu" style="margin:4px 0 0">Selfie diminta saat absen.</p>':"")+msgH()+"</div></div>"
+  +'<div class="cio"><button '+(t||S.busy?"disabled":"")+' onclick="openFlow(\'in\')">⤵ Clock in</button><button '+(!t||t.out||S.busy?"disabled":"")+' onclick="openFlow(\'out\')">Clock out ⤴</button></div><p style="margin:10px 0 0">'+esc(st)+"</p>"+(c.selfie?'<p class="mu" style="margin:4px 0 0">Selfie diminta saat absen.</p>':"")+msgH()+"</div></div>"
   +'<div class="card"><div class="mg">'+it.map((x,i)=>'<button class="mi" onclick="'+x[2]+'"><span class="ic" style="background:hsl('+i*47+' 70% 55% / .2)">'+x[0]+"</span>"+x[1]+"</button>").join("")+"</div></div>"
   +'<div class="card"><h2>Pengumuman</h2>'+(an.map(a=>'<div style="padding:8px 0;border-top:1px solid var(--bd)"><b>'+esc(a.t)+'</b><div class="mu">'+esc(a.x)+"</div></div>").join("")||'<p class="mu" style="margin:0">Belum ada pengumuman.</p>')+"</div>";
 }
 const DN=["Min","Sen","Sel","Rab","Kam","Jum","Sab"],MN=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 function hist(){
-  const[y,m]=S.hm.split("-").map(Number),tk=dkey(new Date()),N=new Date(y,m,0).getDate(),mine={},lv={},rows=[],st={late:0,early:0,abs:0,noout:0,off:0,ok:0,leave:0,next:0};
+  const[y,m]=S.hm.split("-").map(Number),tk=dkey(new Date()),N=new Date(y,m,0).getDate(),mine={},lv={},rows=[],st={late:0,early:0,abs:0,noout:0,off:0,ok:0,leave:0,next:0,inv:0};
   S.att.filter(a=>a.uid===S.uid).forEach(a=>mine[a.date]=a);
   S.leaves.filter(l=>l.uid===S.uid&&l.status==="disetujui").forEach(l=>{for(let t=new Date(l.from+"T00:00");dkey(t)<=l.to;t.setDate(t.getDate()+1))lv[dkey(t)]=l.type});
   for(let d=1;d<=N;d++){const dt=new Date(y,m-1,d),k=dkey(dt),w=dt.getDay(),off=w===0||w===6,a=mine[k],past=k<tk;
-    if(a){if(a.late>0)st.late++;else st.ok++;if(a.out&&a.out<S.cfg.end)st.early++;if(!a.out&&past)st.noout++}
+    if(a){if(a.ap==="ditolak"||a.ap2==="ditolak")st.inv++;else if(a.late>0)st.late++;else st.ok++;if(a.out&&a.out<S.cfg.end)st.early++;if(!a.out&&past)st.noout++}
     else if(off)st.off++;else if(lv[k])st.leave++;else if(past)st.abs++;else if(k>tk)st.next++;
     rows.push({k,dt,off,a,lv:lv[k],today:k===tk,fut:k>tk,past})}
   return{rows,st,y,m,N}}
@@ -172,8 +167,8 @@ const openDay=k=>{if(!S.att.find(a=>a.id===S.uid+"_"+k))return;S.sh=k;S.sd=null;
 function vRiwayat(){
   const{rows,st,y,m,N}=hist(),C=(l,v)=>"<div><div class=\"mu\">"+l+"</div><b>"+v+"</b></div>";
   return '<h2 style="font-size:19px">Log presensi</h2><div class="card"><input type="month" value="'+S.hm+'" onchange="if(this.value){S.hm=this.value;render()}"><p style="font-weight:600;margin:14px 0">01 '+MN[m-1]+" "+y+" - "+N+" "+MN[m-1]+" "+y+'</p><div class="sg">'
-  +C("Terlambat masuk",st.late)+C("Pulang lebih awal",st.early)+C("Absen",st.abs)+C("Tidak clock out",st.noout)+C("Hari libur",st.off)+C("Tepat waktu",st.ok)+C("Cuti",st.leave)+C("Hari kerja berikutnya",st.next)+'</div></div>'
-  +'<div class="card" style="padding:4px 12px">'+rows.map(r=>{const a=r.a,sub=a?esc(a.br||"-"):r.off?"Libur":r.lv?"Cuti ("+esc(r.lv)+")":r.past?'<span class="er">Absen</span>':"Reguler";
+  +C("Terlambat masuk",st.late)+C("Pulang lebih awal",st.early)+C("Absen",st.abs)+C("Tidak clock out",st.noout)+C("Hari libur",st.off)+C("Tepat waktu",st.ok)+C("Cuti",st.leave)+C("Tidak valid",st.inv)+C("Hari kerja berikutnya",st.next)+'</div></div>'
+  +'<div class="card" style="padding:4px 12px">'+rows.map(r=>{const a=r.a,sub=a?esc(a.br||"-")+(a.ap==="menunggu"||a.ap2==="menunggu"?' <span class="wa">· menunggu persetujuan</span>':"")+(a.ap==="ditolak"||a.ap2==="ditolak"?' <span class="er">· tidak valid</span>':""):r.off?"Libur":r.lv?"Cuti ("+esc(r.lv)+")":r.past?'<span class="er">Absen</span>':"Reguler";
     return '<div class="lr" '+(a?'onclick="openDay(\''+r.k+'\')"':'style="cursor:default"')+'><div><div class="mu" style="font-weight:600">'+DN[r.dt.getDay()]+", "+p2(r.dt.getDate())+" "+MN[m-1]+(r.today?' <span class="tag" style="background:var(--pr);color:var(--prt);border-color:var(--pr)">Hari ini</span>':"")+'</div><div class="mu">'+sub+'</div></div><div class="'+(a&&a.late>0?"er":"")+'" style="font-size:17px;text-align:center">'+(a?esc(a.in):"-")+'</div><div style="font-size:17px;text-align:center">'+(a&&a.out?esc(a.out):"-")+'</div><div class="mu">'+(a?"›":"")+"</div></div>"}).join("")+"</div>";
 }
 function vSheet(){
@@ -188,7 +183,7 @@ function vSheet(){
     +f("Shift",shift)+f("Clock "+(o?"out":"in"),full+" pukul "+esc(tm))
     +(o?"":f("Status",a.late>0?'<span class="er">Terlambat '+a.late+" menit</span>":'<span class="ok">Tepat waktu</span>'))
     +f("Koordinat lokasi",has?lat.toFixed(6)+", "+lng.toFixed(6)+'<br><a href="https://www.google.com/maps?q='+lat+","+lng+'" target="_blank" rel="noopener">Buka di Google Maps</a>':"-")
-    +f("Nama lokasi GPS",esc(bn||"-"))+f("Jarak dari titik lokasi",ds!=null?esc(ds)+" m":"-")+f("Catatan","-");
+    +((o?a.ap2:a.ap)?f("Persetujuan lokasi",({menunggu:'<span class="wa">Menunggu persetujuan HR</span>',disetujui:'<span class="ok">Disetujui HR</span>',ditolak:'<span class="er">Ditolak HR (tidak valid)</span>'})[o?a.ap2:a.ap]):"")+f("Nama lokasi GPS",esc(bn||"-"))+f("Jarak dari titik lokasi",ds!=null?esc(ds)+" m":"-")+f("Catatan",esc((o?a.noteOut:a.noteIn)||"-"));
   }else{
     let tot="-";if(a.in&&a.out){let x=mins(a.out)-mins(a.in);if(x<0)x+=1440;tot=Math.floor(x/60)+"j "+x%60+"m"}
     const row=(l,t,k)=>'<div class="lr" '+(t?'onclick="S.sd=\''+k+'\';render()" style="grid-template-columns:30px 70px 1fr 18px"':'style="grid-template-columns:30px 70px 1fr 18px;cursor:default"')+'><span>📍</span><span style="font-size:17px">'+(t?esc(t):"-")+'</span><span class="mu" style="font-size:16px">'+l+'</span><span class="mu">'+(t?"›":"")+"</span></div>";
@@ -211,7 +206,7 @@ function vDash(){
   const cuti=S.leaves.filter(l=>l.status==="disetujui"&&l.from<=k&&l.to>=k).length;
   const per=S.cfg.br.map(b=>{const x=all.filter(a=>a.br===b.n);return "<tr><td>"+esc(b.n)+"</td><td>"+x.length+"</td><td>"+x.filter(a=>a.late>0).length+"</td><td>"+x.filter(a=>a.out).length+"</td></tr>"}).join("");
   return '<div class="stats"><div class="stat"><b>'+all.length+'</b><span class="mu">Hadir (semua cabang)</span></div><div class="stat"><b class="wa">'+all.filter(a=>a.late>0).length+'</b><span class="mu">Terlambat</span></div><div class="stat"><b>'+cuti+'</b><span class="mu">Cuti/Izin</span></div><div class="stat"><b>'+all.filter(a=>a.out).length+'</b><span class="mu">Sudah pulang</span></div></div>'
-  +'<div class="card"><h2>Ringkasan per Cabang</h2><div class="tw"><table><tr><th>Cabang</th><th>Hadir</th><th>Terlambat</th><th>Pulang</th></tr>'+per+"</table></div></div>"
+  +apCard()+'<div class="card"><h2>Ringkasan per Cabang</h2><div class="tw"><table><tr><th>Cabang</th><th>Hadir</th><th>Terlambat</th><th>Pulang</th></tr>'+per+"</table></div></div>"
   +'<div class="card"><div class="top"><h2 style="margin:0">Absensi Hari Ini ('+r.length+', telat '+lt+')</h2><div>'+brSel()+'</div></div><div class="tw"><table><tr><th></th><th>Nama</th><th>Cabang</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr>'+(r.sort((a,b)=>(b.in||"").localeCompare(a.in||"")).map(a=>"<tr><td>"+(a.phIn?'<img class="ph" src="'+esc(a.phIn)+'" alt="">':"")+"</td><td>"+esc(nm(a.uid))+"</td><td>"+esc(a.br||"-")+"</td><td>"+esc(a.in||"-")+"</td><td>"+esc(a.out||"-")+"</td><td>"+stat(a)+"</td></tr>").join("")||'<tr><td colspan="6" class="mu">Belum ada yang absen.</td></tr>')+"</table></div></div>";
 }
 function vRekap(){
@@ -220,12 +215,12 @@ function vRekap(){
 function vSet(){
   const c=S.cfg,i=(n,l,v,t)=>"<div><label>"+l+'</label><input name="'+n+'" type="'+(t||"text")+'" value="'+esc(v)+'"></div>';
   const rows=c.br.map((b,j)=>'<div class="row br" style="align-items:end;margin-bottom:6px"><div style="flex:2">'+i("n","Nama lokasi",b.n)+"</div>"+i("lat","Latitude",b.lat,"number").replace("<input",'<input step="any"')+i("lng","Longitude",b.lng,"number").replace("<input",'<input step="any"')+'<div style="flex:.6">'+i("r","Radius (m)",b.r,"number")+'</div><div style="flex:none;min-width:0;display:flex;gap:6px"><button class="btn sec" style="padding:9px" title="Pakai lokasi saya" onclick="lokasiSaya('+j+')">📍</button><button class="btn sec" style="padding:9px" title="Hapus" onclick="delBr('+j+')">✕</button></div></div>').join("");
-  return '<div class="card"><h2>Lokasi Head Office &amp; Cabang Gudang</h2><p class="mu" style="margin-top:0">Berdiri di lokasi tersebut lalu tekan 📍 untuk mengisi koordinat. Karyawan hanya bisa absen di dalam radius salah satu lokasi.</p><div id="sf">'+rows+'<div style="margin:8px 0"><button class="btn sec" onclick="addBr()">+ Tambah lokasi</button></div><h2 style="margin-top:14px">Jam Kerja</h2><div class="row">'+i("start","Jam masuk",c.start,"time")+i("end","Jam pulang",c.end,"time")+i("grace","Toleransi (menit)",c.grace,"number")+'</div><label><input type="checkbox" name="selfie" style="width:auto" '+(c.selfie?"checked":"")+'> Wajib selfie saat absen</label><div style="margin-top:10px"><button class="btn" onclick="simpan()">Simpan</button></div></div>'+msgH()+"</div>";
+  return '<div class="card"><h2>Lokasi Head Office &amp; Cabang Gudang</h2><p class="mu" style="margin-top:0">Berdiri di lokasi tersebut lalu tekan 📍 untuk mengisi koordinat. Karyawan hanya bisa absen di dalam radius salah satu lokasi.</p><div id="sf">'+rows+'<div style="margin:8px 0"><button class="btn sec" onclick="addBr()">+ Tambah lokasi</button></div><h2 style="margin-top:14px">Jam Kerja</h2><div class="row">'+i("start","Jam masuk",c.start,"time")+i("end","Jam pulang",c.end,"time")+i("grace","Toleransi (menit)",c.grace,"number")+'</div><label><input type="checkbox" name="selfie" style="width:auto" '+(c.selfie?"checked":"")+'> Wajib selfie saat absen</label><label><input type="checkbox" name="out" style="width:auto" '+(c.out!==false?"checked":"")+'> Izinkan absen di luar radius (menunggu persetujuan HR)</label><div style="margin-top:10px"><button class="btn" onclick="simpan()">Simpan</button></div></div>'+msgH()+"</div>";
 }
 const fd=d=>p2(d.getDate())+" "+["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"][d.getMonth()]+" "+d.getFullYear();
 function vDone(){
   const d=S.done,c=S.cfg,late=d.kind==="in"&&d.late>0,cl=late?"er":"ok";
-  return '<div class="card" style="text-align:center;padding:28px 16px"><div style="width:110px;height:110px;border-radius:50%;background:var(--ok);color:#fff;font-size:64px;line-height:110px;margin:0 auto 18px">✓</div><h1 style="font-size:22px">Jam '+(d.kind==="in"?"masuk":"pulang")+' berhasil</h1><p class="mu">Jadwal: '+esc(d.date)+'<br><b>'+esc(d.br)+'</b><br>'+esc(c.start)+"–"+esc(c.end)+'</p><div style="font-size:48px;font-weight:700" class="'+cl+'">'+esc(d.time)+'</div><div class="'+cl+'" style="font-weight:600">'+(d.kind==="in"?(late?"Terlambat "+d.late+" menit":"Tepat waktu"):"Selesai bekerja")+'</div><p>Presensi Anda berhasil tersimpan.</p>'+(d.ph?'<img class="ph" style="width:64px;height:64px" src="'+esc(d.ph)+'" alt="">':"")+'<p class="mu" style="margin-top:4px">Selfie: tersimpan</p><div style="margin-top:16px"><button class="btn" onclick="S.done=null;S.tab=\'home\';render()">Kembali ke beranda</button></div><p><a href="#" onclick="S.done=null;S.tab=\'riwayat\';render();return false" style="color:var(--pr)">Lihat daftar absensi</a></p></div>';
+  return '<div class="card" style="text-align:center;padding:28px 16px"><div style="width:110px;height:110px;border-radius:50%;background:var(--ok);color:#fff;font-size:64px;line-height:110px;margin:0 auto 18px">✓</div><h1 style="font-size:22px">Jam '+(d.kind==="in"?"masuk":"pulang")+' berhasil</h1><p class="mu">Jadwal: '+esc(d.date)+'<br><b>'+esc(d.br)+'</b><br>'+esc(c.start)+"–"+esc(c.end)+'</p><div style="font-size:48px;font-weight:700" class="'+cl+'">'+esc(d.time)+'</div><div class="'+cl+'" style="font-weight:600">'+(d.kind==="in"?(late?"Terlambat "+d.late+" menit":"Tepat waktu"):"Selesai bekerja")+'</div><p>'+(d.pend?"Presensi terkirim dan menunggu persetujuan HR karena lokasi di luar radius.":"Presensi Anda berhasil tersimpan.")+'</p>'+(d.ph?'<img class="ph" style="width:64px;height:64px" src="'+esc(d.ph)+'" alt="">':"")+'<p class="mu" style="margin-top:4px">Selfie: tersimpan</p><div style="margin-top:16px"><button class="btn" onclick="S.done=null;S.tab=\'home\';render()">Kembali ke beranda</button></div><p><a href="#" onclick="S.done=null;S.tab=\'riwayat\';render();return false" style="color:var(--pr)">Lihat daftar absensi</a></p></div>';
 }
 function parseCSV(t){t=t.replace(/^\uFEFF/,"");const L=t.split(/\r?\n/).filter(x=>x.trim());if(!L.length)return[];const d=L[0].split(";").length>L[0].split(",").length?";":",";
   const sp=l=>{const o=[];let c="",q=false;for(let i=0;i<l.length;i++){const h=l[i];if(q){if(h==='"'&&l[i+1]==='"'){c+='"';i++}else if(h==='"')q=false;else c+=h}else if(h==='"')q=true;else if(h===d){o.push(c);c=""}else c+=h}o.push(c);return o.map(x=>x.trim())};
@@ -247,6 +242,57 @@ function vEmp(){
   if(S.edit){const nw=S.edit==="new",e=nw?{nik:"",nama:"",jabatan:"",dept:"",cabang:S.cfg.br[0].n,hp:"",pin:"1234",role:"karyawan"}:(S.emp.find(x=>x.nik===S.edit)||{}),f=(n,l,v,x)=>"<div><label>"+l+'</label><input name="'+n+'" value="'+esc(v)+'" '+(x||"")+"></div>";
     return '<div class="card"><h2>'+(nw?"Tambah Karyawan":"Ubah Karyawan")+'</h2><div id="ef"><div class="row">'+f("nik","NIK",e.nik,nw?"":"disabled")+f("nama","Nama lengkap",e.nama)+'</div><div class="row">'+f("jabatan","Jabatan",e.jabatan)+f("dept","Departemen",e.dept)+'</div><div class="row"><div><label>Cabang / lokasi</label><select name="cabang">'+S.cfg.br.map(b=>"<option "+(b.n===e.cabang?"selected":"")+">"+esc(b.n)+"</option>").join("")+"</select></div>"+f("hp","No. HP",e.hp)+'</div><div class="row">'+f("pin","PIN",e.pin)+'<div><label>Peran</label><select name="role"><option value="karyawan" '+(e.role!=="admin"?"selected":"")+'>Karyawan</option><option value="admin" '+(e.role==="admin"?"selected":"")+'>Admin HR</option></select></div></div><div class="row" style="margin-top:12px"><button class="btn" onclick="saveEmp()">Simpan</button><button class="btn sec" onclick="S.edit=null;S.msg=null;render()">Batal</button></div></div>'+msgH()+"</div>"}
   return '<div class="card"><div class="row" style="align-items:end"><div><button class="btn" onclick="editEmp(\'new\')">+ Tambah karyawan</button></div><div><label class="btn sec" style="margin:0;text-align:center;cursor:pointer">Impor CSV<input type="file" accept=".csv,.txt,text/csv" style="display:none" onchange="impFile(this)"></label></div><div><button class="btn sec" onclick="tmplCSV()">Unduh template</button></div></div><p class="mu" style="margin-bottom:0">Kolom CSV: nik, nama, jabatan, departemen, cabang, hp, pin, peran. Total: '+S.emp.length+" karyawan.</p>"+msgH()+'</div><div class="card"><input placeholder="Cari NIK, nama, jabatan, cabang…" value="'+esc(S.q||"")+'" oninput="filtEmp(this.value)"><div class="tw" style="margin-top:10px"><table><tr><th>NIK</th><th>Nama</th><th>Jabatan</th><th>Cabang</th><th>Status</th><th></th></tr><tbody id="etb">'+empRows()+"</tbody></table></div></div>"}
+const F={};
+const decAbs=(id,f,v)=>S.db.collection("attendance").doc(id).update({[f]:v});
+function apCard(){const L=[];S.att.forEach(a=>{if(a.ap==="menunggu")L.push([a,"ap","in"]);if(a.ap2==="menunggu")L.push([a,"ap2","out"])});if(!L.length)return "";
+  return '<div class="card"><h2>Absen di luar radius (menunggu persetujuan)</h2><div class="tw"><table><tr><th></th><th>Nama</th><th>Tanggal</th><th>Jam</th><th>Terdekat</th><th>Jarak</th><th></th></tr>'+L.map(([a,f,w])=>{const i=w==="in",ph=i?a.phIn:a.phOut;return "<tr><td>"+(ph?'<img class="ph" src="'+esc(ph)+'" alt="">':"")+"</td><td>"+esc(nm(a.uid))+"</td><td>"+esc(a.date)+"</td><td>"+(i?"Masuk ":"Pulang ")+esc(i?a.in:a.out)+"</td><td>"+esc(i?a.br:(a.brOut||a.br))+"</td><td>"+esc(i?a.dIn:a.dOut)+' m</td><td><button class="tag ok" style="background:none;cursor:pointer" onclick="decAbs(\''+a.id+"\',\'"+f+'\',\'disetujui\')">Setujui</button> <button class="tag er" style="background:none;cursor:pointer" onclick="decAbs(\''+a.id+"\',\'"+f+'\',\'ditolak\')">Tolak</button></td></tr>'}).join("")+"</table></div></div>"}
+function flowEl(){let e=document.getElementById("flow");if(!e){e=document.createElement("div");e.id="flow";e.className="fl";document.body.appendChild(e)}return e}
+function camStop(){if(F.stream)F.stream.getTracks().forEach(t=>t.stop());F.stream=null}
+async function camStart(){const v=document.getElementById("cv");if(!v)return;try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});F.stream=st;v.srcObject=st;await v.play()}catch(e){F.camErr=true;flowRender()}}
+function openFlow(kind){if(S.busy)return;Object.assign(F,{kind,step:1,pos:null,br:null,photo:null,note:"",err:null,err2:null,sheet:false,camErr:false,sending:false});locate()}
+async function locate(){F.loading=true;F.err=null;F.pos=null;F.sheet=false;flowRender();
+  try{const p=await pos(),c=S.cfg;let b=null,d=1e9,nb=null,nd=1e9;
+    c.br.filter(x=>x.lat!==""&&x.lng!=="").forEach(x=>{const q=dist(+x.lat,+x.lng,p.coords.latitude,p.coords.longitude);if(q<nd){nd=q;nb=x}if(q<=x.r&&q<d){d=q;b=x}});
+    if(!nb)throw new Error("Lokasi cabang belum diatur oleh HR.");
+    F.pos={lat:p.coords.latitude,lng:p.coords.longitude};F.ok=!!b;F.br=b||nb;F.d=b?d:nd}catch(e){F.err=e.message||"Lokasi tidak dapat dibaca."}
+  F.loading=false;flowRender()}
+function fClose(){camStop();const e=flowEl();e.style.display="none";e.innerHTML="";render()}
+function fBack(){camStop();F.step=1;F.photo=null;flowRender()}
+function fNext(){if(!F.pos)return;if(!F.ok){F.sheet=true;flowRender()}else fGo2()}
+function fGo2(){F.sheet=false;F.step=2;F.err2=null;flowRender();if(S.cfg.selfie&&!F.photo)camStart()}
+function fRetake(){F.photo=null;F.camErr=false;flowRender();camStart()}
+function fFile(){selfie().then(p=>{F.photo=p;F.err2=null;flowRender()}).catch(e=>{F.err2=e.message;flowRender()})}
+function snap(){const v=document.getElementById("cv");if(!v||!v.videoWidth){F.err2="Kamera belum siap, coba lagi.";return flowRender()}
+  const c=document.createElement("canvas"),s=200,k=Math.min(v.videoWidth,v.videoHeight),x=c.getContext("2d");c.width=c.height=s;x.translate(s,0);x.scale(-1,1);x.drawImage(v,(v.videoWidth-k)/2,(v.videoHeight-k)/2,k,k,0,0,s,s);F.photo=c.toDataURL("image/jpeg",.6);F.err2=null;camStop();flowRender()}
+async function fSend(){if(F.sending)return;if(S.cfg.selfie&&!F.photo){F.err2="Selfie wajib diambil.";return flowRender()}
+  F.sending=true;F.err2=null;flowRender();
+  try{const n=new Date(),k=dkey(n),ref=S.db.collection("attendance").doc(S.uid+"_"+k),p=F.pos,pend=!F.ok,ap=pend?"menunggu":"";
+    if(F.kind==="in"){const late=Math.max(0,mins(hm(n))-mins(S.cfg.start)-S.cfg.grace);
+      await ref.set({uid:S.uid,date:k,month:k.slice(0,7),in:hm(n),late,br:F.br.n,dIn:Math.round(F.d),lat:p.lat,lng:p.lng,phIn:F.photo||"",noteIn:F.note||"",ap});
+      S.done={kind:"in",time:hm(n),br:F.br.n,late,date:fd(n),ph:F.photo,pend}}
+    else{await ref.update({out:hm(n),brOut:F.br.n,dOut:Math.round(F.d),lat2:p.lat,lng2:p.lng,phOut:F.photo||"",noteOut:F.note||"",ap2:ap});
+      S.done={kind:"out",time:hm(n),br:F.br.n,late:0,date:fd(n),ph:F.photo,pend}}
+    camStop();const e=flowEl();e.style.display="none";e.innerHTML="";render()}
+  catch(e){F.sending=false;F.err2="Gagal menyimpan absen. Pastikan Anda sudah clock in sebelum clock out.";flowRender()}}
+function flowRender(){
+  const e=flowEl(),c=S.cfg,n=new Date(),t=F.kind==="in"?"Clock in":"Clock out";
+  const hd='<div class="fh"><div class="fr"><button onclick="'+(F.step===2?"fBack()":"fClose()")+'">←</button><div style="text-align:center"><b style="font-size:19px">'+t+'</b><div style="font-size:13px;opacity:.9">Langkah '+F.step+' dari 2</div></div>'+(F.step===1?'<button onclick="locate()" title="Cek ulang lokasi">⟳</button>':'<span style="width:32px"></span>')+'</div><div class="fi"><div class="mu">'+esc(F.br?F.br.n:F.loading?"Mencari lokasi…":"Lokasi belum terdeteksi")+'</div><div style="font-size:17px;font-weight:600;margin-top:4px">📅 '+fd(n)+" ("+esc(c.start)+" - "+esc(c.end)+")</div></div></div>";
+  let body="",sheet="";
+  if(F.step===1){const p=F.pos;
+    const map=p?'<iframe title="Peta lokasi Anda" style="border:0;width:100%;height:100%" src="https://www.openstreetmap.org/export/embed.html?bbox='+[p.lng-.002,p.lat-.0015,p.lng+.002,p.lat+.0015].join("%2C")+"&amp;layer=mapnik&amp;marker="+p.lat+"%2C"+p.lng+'"></iframe>':'<div class="mu" style="height:100%;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center">'+(F.loading?"Mencari lokasi Anda…":esc(F.err||"Lokasi belum tersedia"))+"</div>";
+    const stt=F.err?'<span class="er">'+esc(F.err)+"</span>":p?(F.ok?'<span class="ok">✓ Di dalam radius: '+esc(F.br.n)+" ("+Math.round(F.d)+" m dari titik)</span>":'<span class="er">⚠ Di luar radius. Terdekat: '+esc(F.br.n)+" ("+Math.round(F.d)+" m)</span>"):"";
+    body='<div style="flex:1;min-height:0">'+map+'</div><div class="fp"><div style="min-height:22px;text-align:center;margin-bottom:8px">'+stt+'</div><button class="btn" '+(p?"":"disabled")+' onclick="fNext()">Lanjutkan</button></div>';
+    if(F.sheet){const al=c.out!==false;
+      sheet='<div class="ov" style="z-index:60" onclick="if(event.target===this){F.sheet=false;flowRender()}"><div class="sheet"><div class="shd"><span>Anda berada di luar radius</span><button onclick="F.sheet=false;flowRender()">✕</button></div><div style="text-align:center;font-size:64px">📍</div><p>Lokasi Anda tidak sesuai dengan pengaturan lokasi. '+(al?"Jika Anda melanjutkan absensi, data Anda akan menunggu persetujuan HR.":"Absensi hanya bisa dilakukan di dalam radius lokasi kerja.")+"</p>"+(al?'<button class="btn" onclick="fGo2()">Lanjut '+t.toLowerCase()+"</button>":"")+'<button class="btn sec" style="margin-top:10px;border:0" onclick="F.sheet=false;locate()">Cek kembali lokasi</button></div></div>'}
+  }else{
+    let view;
+    if(!c.selfie)view='<div class="mu" style="padding:30px;text-align:center;background:var(--bg);height:100%">Selfie tidak diwajibkan. Tambahkan catatan bila perlu, lalu kirim.</div>';
+    else if(F.photo)view='<img src="'+esc(F.photo)+'" alt="Selfie" style="width:100%;height:100%;object-fit:cover"><button class="rt" onclick="fRetake()">Ulangi</button>';
+    else if(F.camErr)view='<div style="padding:30px;text-align:center;color:#fff">Kamera tidak dapat dibuka di halaman ini.<div style="margin-top:14px"><button class="btn" onclick="fFile()">Buka kamera HP</button></div></div>';
+    else view='<video id="cv" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><path d="M50 14c-9 0-15 7-15 17s6 20 15 20 15-10 15-20S59 14 50 14zM18 92c0-18 12-28 32-28s32 10 32 28" fill="none" stroke="#fff" stroke-width=".8" stroke-dasharray="2 1.6"/></svg><button class="shut" aria-label="Ambil foto" onclick="snap()"></button>';
+    body='<div class="fc">'+view+'</div><div class="fp"><input id="fn" placeholder="Catatan (opsional)" value="'+esc(F.note)+'" oninput="F.note=this.value">'+(F.err2?'<div class="msg er">'+esc(F.err2)+"</div>":"")+'<button class="btn" style="margin-top:10px" '+(F.sending?"disabled":"")+' onclick="fSend()">'+(F.sending?"Mengirim…":"Kirim")+"</button></div>";
+  }
+  e.style.display="flex";e.innerHTML=hd+body+sheet}
 const SUB={dash:"Dashboard",emp:"Karyawan",rekap:"Rekap",set:"Pengaturan",info:"Pengumuman"};
 async function kirimInfo(){const f=$("#inf"),t=f.querySelector("[name=t]").value.trim(),x=f.querySelector("[name=x]").value.trim();if(!t){S.msg={t:"er",m:"Judul wajib diisi."};return render()}
   try{await S.db.collection("announcements").add({t,x,at:Date.now()});S.msg={t:"ok",m:"Pengumuman terkirim."}}catch(e){S.msg={t:"er",m:"Gagal mengirim."}}render()}
@@ -264,7 +310,7 @@ function render(){
   $("#app").innerHTML=(V[S.tab]||vHome)()+'<nav class="bn">'+bn.map(b=>'<button class="'+(b[0]===S.tab?"on":"")+'" onclick="go(\''+b[0]+'\')"><span>'+b[1]+"</span>"+b[2]+"</button>").join("")+"</nav>"+(S.sh?vSheet():"");
   tick();
 }
-function demoBar(){return '<div class="card"><label><input type="checkbox" style="width:auto" '+(S.sim?"checked":"")+' onchange="S.sim=this.checked;LS.s(\'dm_s\',this.checked?1:0);render()"> Simulasi lokasi (tanpa GPS) di:</label><select onchange="S.simB=+this.value;LS.s(\'dm_b\',this.value)">'+S.cfg.br.map((b,i)=>'<option value="'+i+'" '+(i===S.simB?"selected":"")+">"+esc(b.n)+"</option>").join("")+'</select><div class="row" style="margin-top:12px"><button class="btn sec" onclick="LS.r(\'dm_u\');location.reload()">Keluar</button><button class="btn sec" onclick="if(confirm(\'Hapus semua data demo?\')){LS.r(\'dm_db\');LS.r(\'dm_u\');location.reload()}">Reset data</button></div><p class="mu" style="margin:8px 0 0">Mode demo: data hanya tersimpan di HP ini.<br>Versi 0.5 (Log presensi) · 2 Des 2026</p></div>'}
+function demoBar(){return '<div class="card"><label><input type="checkbox" style="width:auto" '+(S.sim?"checked":"")+' onchange="S.sim=this.checked;LS.s(\'dm_s\',this.checked?1:0);render()"> Simulasi lokasi (tanpa GPS) di:</label><select onchange="S.simB=+this.value;LS.s(\'dm_b\',this.value)">'+'<option value="-1" '+(S.simB<0?"selected":"")+'>Di luar semua lokasi (uji radius)</option>'+S.cfg.br.map((b,i)=>'<option value="'+i+'" '+(i===S.simB?"selected":"")+">"+esc(b.n)+"</option>").join("")+'</select><div class="row" style="margin-top:12px"><button class="btn sec" onclick="LS.r(\'dm_u\');location.reload()">Keluar</button><button class="btn sec" onclick="if(confirm(\'Hapus semua data demo?\')){LS.r(\'dm_db\');LS.r(\'dm_u\');location.reload()}">Reset data</button></div><p class="mu" style="margin:8px 0 0">Mode demo: data hanya tersimpan di HP ini.<br>Versi 0.6 (Alur absen 2 langkah) · 2 Des 2026</p></div>'}
 function tick(){const e=$("#clk");if(e){const n=new Date();e.textContent=hm(n)+":"+p2(n.getSeconds())}}
 setInterval(tick,1000);
 const to=0;
