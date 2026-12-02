@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Absensi Karyawan (Demo)</title>
+<style>
+:root{color-scheme:light;--bg:#f6f7f9;--card:#fff;--tx:#1b1f27;--mu:#667085;--bd:#e3e6eb;--pr:#2457d6;--prt:#fff;--ok:#14804a;--wa:#b45309;--er:#c0262d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#12151b;--card:#1b2029;--tx:#e8ebf0;--mu:#98a2b3;--bd:#2c3340;--pr:#6b93ff;--prt:#0b1020;--ok:#4cc38a;--wa:#f0a850;--er:#f0777c}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#12151b;--card:#1b2029;--tx:#e8ebf0;--mu:#98a2b3;--bd:#2c3340;--pr:#6b93ff;--prt:#0b1020;--ok:#4cc38a;--wa:#f0a850;--er:#f0777c}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:920px;margin:0 auto;padding:16px}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:0 0 10px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px}
+.mu{color:var(--mu);font-size:13px}
+nav{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px}
+nav button{white-space:nowrap;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:999px;padding:7px 14px;font:inherit;cursor:pointer}
+nav button.on{background:var(--pr);color:var(--prt);border-color:var(--pr)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
+.clock{font-size:44px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+.btn{background:var(--pr);color:var(--prt);border:0;border-radius:10px;padding:13px;font:inherit;font-weight:600;cursor:pointer;width:100%}
+.btn.sec{background:transparent;color:var(--pr);border:1px solid var(--pr)}
+.btn:disabled{opacity:.5;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:26px}
+label{display:block;font-size:13px;color:var(--mu);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);white-space:nowrap}
+th{color:var(--mu);font-weight:600;font-size:12px}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;border:1px solid currentColor}
+.ok{color:var(--ok)}.wa{color:var(--wa)}.er{color:var(--er)}
+.msg{padding:10px;border-radius:8px;margin-top:10px;font-size:14px;border:1px solid currentColor}
+img.ph{width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle}
+</style></head>
+<body><script>
+const DEMO={users:[{id:"u1",n:"Budi (Karyawan)",pn:"Budi"},{id:"u2",n:"Sari (Karyawan)",pn:"Sari"},{id:"u3",n:"Andi (Karyawan)",pn:"Andi"},{id:"admin",n:"Admin HR",pn:"Admin HR"}]};
+const LS={g:k=>{try{return localStorage.getItem(k)}catch(e){return null}},s:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},r:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+let dmDB={};try{dmDB=JSON.parse(LS.g("dm_db")||"{}")}catch(e){}
+const dmSubs=[],dmSave=()=>{LS.s("dm_db",JSON.stringify(dmDB));dmSubs.forEach(f=>f())},dmUID=LS.g("dm_u")||"u1";
+const dmRef=(c,id)=>({id,set:async d=>{(dmDB[c]=dmDB[c]||{})[id]=d;dmSave()},update:async d=>{dmDB[c]=dmDB[c]||{};dmDB[c][id]=Object.assign({},dmDB[c][id],d);dmSave()},onSnapshot(cb){const run=()=>cb({id,exists:!!(dmDB[c]&&dmDB[c][id]),data:()=>dmDB[c]&&dmDB[c][id]});dmSubs.push(run);run();return()=>{}}});
+const dmQ=(c,fl)=>({where:(f,o,v)=>dmQ(c,fl.concat([[f,o,v]])),onSnapshot(cb){const run=()=>{const o=dmDB[c]||{},docs=Object.keys(o).filter(id=>fl.every(([f,op,v])=>op==="=="?o[id][f]===v:String(o[id][f]||"")>=String(v))).map(id=>({id,exists:true,data:()=>o[id]}));cb({docs,size:docs.length,empty:!docs.length})};dmSubs.push(run);run();return()=>{}}});
+const dmDb={doc:p=>{const a=p.split("/");return dmRef(a[0],a[1])},collection:c=>Object.assign(dmQ(c,[]),{doc:id=>dmRef(c,id),add:async d=>{const id="x"+Date.now()+Math.random().toString(36).slice(2,6);(dmDB[c]=dmDB[c]||{})[id]=d;dmSave();return{id}}})};
+window.claude={use:async n=>n==="db"?dmDb:n==="user"?{id:async()=>dmUID,canEdit:async()=>dmUID==="admin",profiles:async ids=>Object.fromEntries(ids.map(i=>[i,{id:i,name:(DEMO.users.find(u=>u.id===i)||{}).pn||""}]))}:n==="downloads"?{save:async({filename,data})=>{const a=document.createElement("a");a.href=URL.createObjectURL(data);a.download=filename;document.body.appendChild(a);a.click();a.remove()}}:null};
+</script>
+<main id="app"><p class="mu">Memuat…</p></main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const p2=n=>String(n).padStart(2,"0");
+const dkey=d=>d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
+const hm=d=>p2(d.getHours())+":"+p2(d.getMinutes());
+const mins=t=>{const[a,b]=t.split(":");return+a*60+ +b};
+const S={uid:null,admin:false,db:null,user:null,bf:"",sim:LS.g("dm_s")===null||LS.g("dm_s")==="1",simB:+(LS.g("dm_b")||0),cfg:{br:["Head Office",...Array.from({length:11},(_,i)=>"Gudang "+(i+1))].map((n,i)=>({n,lat:-6.2+i*0.01,lng:106.8166,r:100})),start:"08:00",end:"17:00",grace:10,selfie:true,set:true},att:[],leaves:[],names:{},tab:"absen",ym:dkey(new Date()).slice(0,7),msg:null,busy:false};
+const T={absen:"Absen",cuti:"Cuti & Izin",riwayat:"Riwayat",dash:"Dashboard",rekap:"Rekap",set:"Pengaturan"};
+const nm=id=>S.names[id]||"Karyawan";
+async function loadNames(){
+  const ids=[...new Set([...S.att.map(a=>a.uid),...S.leaves.map(a=>a.uid)])].filter(i=>!(i in S.names));
+  if(!ids.length||!S.user)return;
+  try{const r=await S.user.profiles(ids);ids.forEach(i=>S.names[i]=(r[i]&&r[i].name)||"");render()}catch(e){}
+}
+function dist(a,b,c,d){const R=6371000,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b);const h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+const pos0=()=>new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(ok,e=>no(new Error("Lokasi tidak dapat dibaca. Izinkan akses lokasi di browser.")),{enableHighAccuracy:true,timeout:15000,maximumAge:0}):no(new Error("Perangkat tidak mendukung lokasi.")));
+const pos=()=>{if(S.sim){const b=S.cfg.br[S.simB]||S.cfg.br[0];return Promise.resolve({coords:{latitude:+b.lat+0.0002,longitude:+b.lng+0.0002}})}return pos0()};
+function selfie(){return new Promise((ok,no)=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.capture="user";
+  i.onchange=()=>{const f=i.files[0];if(!f)return no(new Error("Selfie dibatalkan."));const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),s=160,k=Math.min(im.width,im.height);c.width=c.height=s;c.getContext("2d").drawImage(im,(im.width-k)/2,(im.height-k)/2,k,k,0,0,s,s);ok(c.toDataURL("image/jpeg",.6))};im.onerror=()=>no(new Error("Foto tidak valid."));im.src=URL.createObjectURL(f)};
+  i.addEventListener("cancel",()=>no(new Error("Selfie dibatalkan.")));i.click()})}
+const today=()=>S.att.find(a=>a.id===S.uid+"_"+dkey(new Date()));
+async function absen(kind){
+  if(S.busy)return;S.busy=true;S.msg=null;render();
+  try{
+    let ph=null;if(S.cfg.selfie)ph=await selfie();
+    const pp=await pos(),c=S.cfg;let b=null,d=1e9,nb=null,nd=1e9;
+    c.br.filter(x=>x.lat!==""&&x.lng!=="").forEach(x=>{const q=dist(+x.lat,+x.lng,pp.coords.latitude,pp.coords.longitude);if(q<nd){nd=q;nb=x}if(q<=x.r&&q<d){d=q;b=x}});
+    if(!b)throw new Error(nb?"Anda di luar area kerja. Lokasi terdekat: "+nb.n+" ("+Math.round(nd)+" m, batas "+nb.r+" m).":"Lokasi cabang belum diatur oleh HR.");
+    const n=new Date(),k=dkey(n),ref=S.db.collection("attendance").doc(S.uid+"_"+k);
+    if(kind==="in"){const late=Math.max(0,mins(hm(n))-mins(c.start)-c.grace);
+      await ref.set({uid:S.uid,date:k,month:k.slice(0,7),in:hm(n),late,br:b.n,dIn:Math.round(d),phIn:ph||""});S.msg={t:"ok",m:"Absen masuk berhasil di "+b.n+" pukul "+hm(n)+(late?" (terlambat "+late+" menit)":"")+"."}}
+    else{await ref.update({out:hm(n),brOut:b.n,dOut:Math.round(d),phOut:ph||""});S.msg={t:"ok",m:"Absen pulang berhasil di "+b.n+" pukul "+hm(n)+"."}}
+  }catch(e){S.msg={t:"er",m:e.message||"Gagal menyimpan absen."}}
+  S.busy=false;render();
+}
+async function ajukan(){
+  const f=$("#lf");const v=n=>f.querySelector("[name="+n+"]").value;
+  if(!v("from")||!v("to")||v("to")<v("from")){S.msg={t:"er",m:"Tanggal belum benar."};return render()}
+  try{await S.db.collection("leaves").add({uid:S.uid,type:v("type"),from:v("from"),to:v("to"),reason:v("reason"),status:"menunggu",at:Date.now()});S.msg={t:"ok",m:"Pengajuan terkirim."}}
+  catch(e){S.msg={t:"er",m:"Gagal mengirim pengajuan."}}render();
+}
+const decide=(id,s)=>S.db.collection("leaves").doc(id).update({status:s});
+async function simpan(){
+  const f=$("#sf"),v=n=>f.querySelector("[name="+n+"]");
+  const c={br:readBr(),start:v("start").value,end:v("end").value,grace:+v("grace").value||0,selfie:v("selfie").checked,set:true};
+  try{await S.db.doc("settings/office").set(c);S.msg={t:"ok",m:"Pengaturan tersimpan."}}catch(e){S.msg={t:"er",m:"Gagal menyimpan."}}render();
+}
+function readBr(){return [...document.querySelectorAll("#sf .br")].map(r=>{const g=k=>r.querySelector("[name="+k+"]").value;return{n:g("n").trim()||"Lokasi",lat:g("lat")===""?"":+g("lat"),lng:g("lng")===""?"":+g("lng"),r:Math.max(10,+g("r")||100)}})}
+function addBr(){S.cfg.br=readBr().concat([{n:"Gudang baru",lat:"",lng:"",r:100}]);S.msg={t:"ok",m:"Lokasi ditambahkan. Isi koordinat lalu simpan."};render()}
+function delBr(j){const a=readBr();a.splice(j,1);S.cfg.br=a;S.msg={t:"wa",m:"Lokasi dihapus dari daftar. Tekan Simpan untuk menerapkan."};render()}
+function lokasiSaya(j){pos().then(p=>{const r=document.querySelectorAll("#sf .br")[j];r.querySelector("[name=lat]").value=p.coords.latitude.toFixed(6);r.querySelector("[name=lng]").value=p.coords.longitude.toFixed(6)}).catch(e=>{S.msg={t:"er",m:e.message};render()})}
+function rekap(){
+  const m={},R=u=>m[u]||(m[u]={hadir:0,tel:0,mnt:0,cuti:0,br:new Set()});
+  S.att.filter(a=>a.month===S.ym&&(!S.bf||a.br===S.bf)).forEach(a=>{const r=R(a.uid);r.hadir++;if(a.br)r.br.add(a.br);if(a.late>0){r.tel++;r.mnt+=a.late}});
+  if(!S.bf)S.leaves.filter(l=>l.status==="disetujui"&&l.from.slice(0,7)===S.ym).forEach(l=>{R(l.uid).cuti+=Math.round((new Date(l.to)-new Date(l.from))/864e5)+1});
+  return Object.entries(m).map(([u,r])=>({uid:u,...r,cab:[...r.br].join(", ")})).sort((a,b)=>nm(a.uid).localeCompare(nm(b.uid)));
+}
+async function unduh(){const dl=await claude.use("downloads");if(!dl)return;
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  const csv=["Nama,Cabang,Hadir,Terlambat (kali),Terlambat (menit),Cuti/Izin (hari)",...rekap().map(r=>[q(nm(r.uid)),q(r.cab),r.hadir,r.tel,r.mnt,r.cuti].join(","))].join("\n");
+  try{await dl.save({filename:"rekap-absensi-"+S.ym+".csv",data:new Blob([csv],{type:"text/csv"})})}catch(e){}}
+const msgH=()=>S.msg?'<div class="msg '+S.msg.t+'">'+esc(S.msg.m)+'</div>':"";
+const stat=(r)=>r.late>0?'<span class="tag wa">Terlambat '+r.late+" mnt</span>":'<span class="tag ok">Tepat waktu</span>';
+function vAbsen(){
+  const t=today(),c=S.cfg;
+  return '<div class="card"><div class="clock" id="clk"></div><p class="mu" style="text-align:center;margin:0 0 12px">Jam kerja '+esc(c.start)+" – "+esc(c.end)+(c.set?"":" · lokasi cabang belum diatur oleh HR")+'</p>'
+  +'<div class="row"><button class="btn" '+(t||S.busy?"disabled":"")+' onclick="absen(\'in\')">Absen Masuk</button><button class="btn sec" '+(!t||t.out||S.busy?"disabled":"")+' onclick="absen(\'out\')">Absen Pulang</button></div>'
+  +(t?'<p class="mu" style="margin:10px 0 0">Hari ini: masuk '+esc(t.in)+(t.out?", pulang "+esc(t.out):"")+" "+stat(t)+"</p>":"")+(c.selfie?'<p class="mu">Selfie akan diminta saat absen.</p>':"")+msgH()+"</div>";
+}
+function vRiwayat(){
+  const rows=S.att.filter(a=>a.uid===S.uid).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,31);
+  return '<div class="card"><h2>Riwayat Absensi</h2><div class="tw"><table><tr><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr>'+(rows.map(a=>"<tr><td>"+esc(a.date)+"</td><td>"+esc(a.in||"-")+"</td><td>"+esc(a.out||"-")+"</td><td>"+stat(a)+"</td></tr>").join("")||'<tr><td colspan="4" class="mu">Belum ada data.</td></tr>')+"</table></div></div>";
+}
+function vCuti(){
+  const mine=S.leaves.filter(l=>l.uid===S.uid).sort((a,b)=>b.at-a.at);
+  const cls={menunggu:"wa",disetujui:"ok",ditolak:"er"};
+  let h='<div class="card"><h2>Ajukan Cuti / Izin</h2><div id="lf"><div class="row"><div><label>Jenis</label><select name="type"><option>Cuti</option><option>Izin</option><option>Sakit</option></select></div><div><label>Dari</label><input type="date" name="from"></div><div><label>Sampai</label><input type="date" name="to"></div></div><label>Alasan</label><textarea name="reason" rows="2"></textarea><div style="margin-top:10px"><button class="btn" onclick="ajukan()">Kirim Pengajuan</button></div></div>'+msgH()+"</div>";
+  h+='<div class="card"><h2>Pengajuan Saya</h2><div class="tw"><table><tr><th>Jenis</th><th>Tanggal</th><th>Status</th></tr>'+(mine.map(l=>"<tr><td>"+esc(l.type)+"</td><td>"+esc(l.from)+" s/d "+esc(l.to)+'</td><td><span class="tag '+cls[l.status]+'">'+esc(l.status)+"</span></td></tr>").join("")||'<tr><td colspan="3" class="mu">Belum ada pengajuan.</td></tr>')+"</table></div></div>";
+  if(S.admin){const w=S.leaves.filter(l=>l.status==="menunggu").sort((a,b)=>a.at-b.at);
+    h+='<div class="card"><h2>Menunggu Persetujuan (HR)</h2><div class="tw"><table><tr><th>Nama</th><th>Jenis</th><th>Tanggal</th><th>Alasan</th><th></th></tr>'+(w.map(l=>"<tr><td>"+esc(nm(l.uid))+"</td><td>"+esc(l.type)+"</td><td>"+esc(l.from)+" s/d "+esc(l.to)+"</td><td>"+esc(l.reason)+'</td><td><button class="tag ok" style="background:none;cursor:pointer" onclick="decide(\''+l.id+'\',\'disetujui\')">Setujui</button> <button class="tag er" style="background:none;cursor:pointer" onclick="decide(\''+l.id+'\',\'ditolak\')">Tolak</button></td></tr>').join("")||'<tr><td colspan="5" class="mu">Tidak ada.</td></tr>')+"</table></div></div>"}
+  return h;
+}
+const brSel=()=>'<select onchange="S.bf=this.value;render()"><option value="">Semua cabang</option>'+S.cfg.br.map(b=>"<option "+(S.bf===b.n?"selected":"")+">"+esc(b.n)+"</option>").join("")+"</select>";
+function vDash(){
+  const k=dkey(new Date()),all=S.att.filter(a=>a.date===k),r=S.bf?all.filter(a=>a.br===S.bf):all,lt=r.filter(a=>a.late>0).length;
+  const cuti=S.leaves.filter(l=>l.status==="disetujui"&&l.from<=k&&l.to>=k).length;
+  const per=S.cfg.br.map(b=>{const x=all.filter(a=>a.br===b.n);return "<tr><td>"+esc(b.n)+"</td><td>"+x.length+"</td><td>"+x.filter(a=>a.late>0).length+"</td><td>"+x.filter(a=>a.out).length+"</td></tr>"}).join("");
+  return '<div class="stats"><div class="stat"><b>'+all.length+'</b><span class="mu">Hadir (semua cabang)</span></div><div class="stat"><b class="wa">'+all.filter(a=>a.late>0).length+'</b><span class="mu">Terlambat</span></div><div class="stat"><b>'+cuti+'</b><span class="mu">Cuti/Izin</span></div><div class="stat"><b>'+all.filter(a=>a.out).length+'</b><span class="mu">Sudah pulang</span></div></div>'
+  +'<div class="card"><h2>Ringkasan per Cabang</h2><div class="tw"><table><tr><th>Cabang</th><th>Hadir</th><th>Terlambat</th><th>Pulang</th></tr>'+per+"</table></div></div>"
+  +'<div class="card"><div class="top"><h2 style="margin:0">Absensi Hari Ini ('+r.length+', telat '+lt+')</h2><div>'+brSel()+'</div></div><div class="tw"><table><tr><th></th><th>Nama</th><th>Cabang</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr>'+(r.sort((a,b)=>(b.in||"").localeCompare(a.in||"")).map(a=>"<tr><td>"+(a.phIn?'<img class="ph" src="'+esc(a.phIn)+'" alt="">':"")+"</td><td>"+esc(nm(a.uid))+"</td><td>"+esc(a.br||"-")+"</td><td>"+esc(a.in||"-")+"</td><td>"+esc(a.out||"-")+"</td><td>"+stat(a)+"</td></tr>").join("")||'<tr><td colspan="6" class="mu">Belum ada yang absen.</td></tr>')+"</table></div></div>";
+}
+function vRekap(){
+  return '<div class="card"><div class="row" style="align-items:end"><div><label>Bulan</label><input type="month" value="'+S.ym+'" onchange="S.ym=this.value;render()"></div><div><label>Cabang</label>'+brSel()+'</div><div><button class="btn sec" onclick="unduh()">Unduh CSV</button></div></div><div class="tw" style="margin-top:10px"><table><tr><th>Nama</th><th>Cabang</th><th>Hadir</th><th>Terlambat</th><th>Menit telat</th><th>Cuti/Izin</th></tr>'+(rekap().map(r=>"<tr><td>"+esc(nm(r.uid))+"</td><td>"+esc(r.cab||"-")+"</td><td>"+r.hadir+"</td><td>"+r.tel+"</td><td>"+r.mnt+"</td><td>"+(S.bf?"-":r.cuti)+"</td></tr>").join("")||'<tr><td colspan="6" class="mu">Belum ada data.</td></tr>')+"</table></div></div>";
+}
+function vSet(){
+  const c=S.cfg,i=(n,l,v,t)=>"<div><label>"+l+'</label><input name="'+n+'" type="'+(t||"text")+'" value="'+esc(v)+'"></div>';
+  const rows=c.br.map((b,j)=>'<div class="row br" style="align-items:end;margin-bottom:6px"><div style="flex:2">'+i("n","Nama lokasi",b.n)+"</div>"+i("lat","Latitude",b.lat,"number").replace("<input",'<input step="any"')+i("lng","Longitude",b.lng,"number").replace("<input",'<input step="any"')+'<div style="flex:.6">'+i("r","Radius (m)",b.r,"number")+'</div><div style="flex:none;min-width:0;display:flex;gap:6px"><button class="btn sec" style="padding:9px" title="Pakai lokasi saya" onclick="lokasiSaya('+j+')">📍</button><button class="btn sec" style="padding:9px" title="Hapus" onclick="delBr('+j+')">✕</button></div></div>').join("");
+  return '<div class="card"><h2>Lokasi Head Office &amp; Cabang Gudang</h2><p class="mu" style="margin-top:0">Berdiri di lokasi tersebut lalu tekan 📍 untuk mengisi koordinat. Karyawan hanya bisa absen di dalam radius salah satu lokasi.</p><div id="sf">'+rows+'<div style="margin:8px 0"><button class="btn sec" onclick="addBr()">+ Tambah lokasi</button></div><h2 style="margin-top:14px">Jam Kerja</h2><div class="row">'+i("start","Jam masuk",c.start,"time")+i("end","Jam pulang",c.end,"time")+i("grace","Toleransi (menit)",c.grace,"number")+'</div><label><input type="checkbox" name="selfie" style="width:auto" '+(c.selfie?"checked":"")+'> Wajib selfie saat absen</label><div style="margin-top:10px"><button class="btn" onclick="simpan()">Simpan</button></div></div>'+msgH()+"</div>";
+}
+function render(){
+  if(!S.db){return}
+  const tabs=["absen","cuti","riwayat",...(S.admin?["dash","rekap","set"]:[])];
+  const V={absen:vAbsen,cuti:vCuti,riwayat:vRiwayat,dash:vDash,rekap:vRekap,set:vSet};
+  const keep=document.activeElement&&document.activeElement.closest("#sf,#lf");
+  if(keep&&!S.msg)return;
+  $("#app").innerHTML='<div class="top"><h1>Absensi Karyawan</h1><span class="mu">'+(S.admin?"Admin HR":"Karyawan")+'</span></div>'+demoBar()+'<nav>'+tabs.map(t=>'<button class="'+(t===S.tab?"on":"")+'" onclick="S.tab=\''+t+'\';S.msg=null;render()">'+T[t]+"</button>").join("")+"</nav>"+V[S.tab]();
+  tick();
+}
+function demoBar(){
+  return '<div class="card" style="padding:10px"><div class="row" style="align-items:end"><div><label>Login sebagai (demo)</label><select onchange="LS.s(\'dm_u\',this.value);location.reload()">'+DEMO.users.map(u=>'<option value="'+u.id+'" '+(u.id===S.uid?"selected":"")+">"+u.n+"</option>").join("")+'</select></div><div><label><input type="checkbox" style="width:auto" '+(S.sim?"checked":"")+' onchange="S.sim=this.checked;LS.s(\'dm_s\',this.checked?1:0);render()"> Simulasi lokasi (tanpa GPS) di:</label><select onchange="S.simB=+this.value;LS.s(\'dm_b\',this.value)">'+S.cfg.br.map((b,i)=>'<option value="'+i+'" '+(i===S.simB?"selected":"")+">"+esc(b.n)+"</option>").join("")+'</select></div><div><button class="btn sec" onclick="if(confirm(\'Hapus semua data demo?\')){LS.r(\'dm_db\');location.reload()}">Reset data</button></div></div><p class="mu" style="margin:8px 0 0">Mode demo: data hanya tersimpan di HP ini.</p></div>'
+}
+function tick(){const e=$("#clk");if(e){const n=new Date();e.textContent=hm(n)+":"+p2(n.getSeconds())}}
+setInterval(tick,1000);
+const to=setTimeout(()=>{if(!S.db)$("#app").innerHTML='<div class="card"><h2>Perlu masuk</h2><p class="mu">Buka halaman ini lewat akun Claude yang sudah diberi akses oleh pemilik.</p></div>'},10000);
+(async()=>{
+  try{
+    S.db=await claude.use("db");S.user=await claude.use("user");
+    if(!S.db||!S.user)return;clearTimeout(to);
+    S.uid=await S.user.id();S.admin=!!(await S.user.canEdit());
+    S.db.doc("settings/office").onSnapshot(s=>{if(s.exists)S.cfg=Object.assign(S.cfg,s.data());render()});
+    const aq=S.admin?S.db.collection("attendance").where("month",">=","2000-01"):S.db.collection("attendance").where("uid","==",S.uid);
+    aq.onSnapshot(s=>{S.att=s.docs.map(d=>({id:d.id,...d.data()}));render();loadNames()});
+    const lq=S.admin?S.db.collection("leaves"):S.db.collection("leaves").where("uid","==",S.uid);
+    lq.onSnapshot(s=>{S.leaves=s.docs.map(d=>({id:d.id,...d.data()}));render();loadNames()});
+    render();
+  }catch(e){$("#app").innerHTML='<div class="card er">Gagal memuat data.</div>'}
+})();
+</script></body></html>
