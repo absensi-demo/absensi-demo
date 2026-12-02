@@ -66,9 +66,15 @@ async function loadNames(){
 function dist(a,b,c,d){const R=6371000,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b);const h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 const pos0=()=>new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(ok,e=>no(new Error("Lokasi tidak dapat dibaca. Izinkan akses lokasi di browser.")),{enableHighAccuracy:true,timeout:15000,maximumAge:0}):no(new Error("Perangkat tidak mendukung lokasi.")));
 const pos=()=>{if(S.sim){const b=S.cfg.br[S.simB]||S.cfg.br[0];return Promise.resolve({coords:{latitude:+b.lat+0.0002,longitude:+b.lng+0.0002}})}return pos0()};
-function selfie(){return new Promise((ok,no)=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.capture="user";
-  i.onchange=()=>{const f=i.files[0];if(!f)return no(new Error("Selfie dibatalkan."));const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),s=160,k=Math.min(im.width,im.height);c.width=c.height=s;c.getContext("2d").drawImage(im,(im.width-k)/2,(im.height-k)/2,k,k,0,0,s,s);ok(c.toDataURL("image/jpeg",.6))};im.onerror=()=>no(new Error("Foto tidak valid."));im.src=URL.createObjectURL(f)};
-  i.addEventListener("cancel",()=>no(new Error("Selfie dibatalkan.")));i.click()})}
+function selfie(){return new Promise((ok,no)=>{
+  const i=document.createElement("input");i.type="file";i.accept="image/*";i.setAttribute("capture","user");i.style.cssText="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";document.body.appendChild(i);
+  const end=()=>{clearTimeout(t);setTimeout(()=>i.remove(),1000)},t=setTimeout(()=>{end();no(new Error("Selfie tidak diterima. Silakan coba lagi."))},90000);
+  i.addEventListener("change",()=>{const f=i.files&&i.files[0];if(!f){end();return no(new Error("Selfie dibatalkan."))}
+    const u=URL.createObjectURL(f),im=new Image();
+    im.onload=()=>{const c=document.createElement("canvas"),s=160,k=Math.min(im.width,im.height);c.width=c.height=s;c.getContext("2d").drawImage(im,(im.width-k)/2,(im.height-k)/2,k,k,0,0,s,s);URL.revokeObjectURL(u);end();ok(c.toDataURL("image/jpeg",.6))};
+    im.onerror=()=>{end();no(new Error("Foto tidak bisa dibaca. Coba ambil ulang."))};im.src=u});
+  i.addEventListener("cancel",()=>{end();no(new Error("Selfie dibatalkan."))});
+  i.click()})}
 const today=()=>S.att.find(a=>a.id===S.uid+"_"+dkey(new Date()));
 async function absen(kind){
   if(S.busy)return;S.busy=true;S.msg=null;render();
@@ -79,8 +85,8 @@ async function absen(kind){
     if(!b)throw new Error(nb?"Anda di luar area kerja. Lokasi terdekat: "+nb.n+" ("+Math.round(nd)+" m, batas "+nb.r+" m).":"Lokasi cabang belum diatur oleh HR.");
     const n=new Date(),k=dkey(n),ref=S.db.collection("attendance").doc(S.uid+"_"+k);
     if(kind==="in"){const late=Math.max(0,mins(hm(n))-mins(c.start)-c.grace);
-      await ref.set({uid:S.uid,date:k,month:k.slice(0,7),in:hm(n),late,br:b.n,dIn:Math.round(d),phIn:ph||""});S.msg={t:"ok",m:"Absen masuk berhasil di "+b.n+" pukul "+hm(n)+(late?" (terlambat "+late+" menit)":"")+"."}}
-    else{await ref.update({out:hm(n),brOut:b.n,dOut:Math.round(d),phOut:ph||""});S.msg={t:"ok",m:"Absen pulang berhasil di "+b.n+" pukul "+hm(n)+"."}}
+      await ref.set({uid:S.uid,date:k,month:k.slice(0,7),in:hm(n),late,br:b.n,dIn:Math.round(d),phIn:ph||""});S.done={kind:"in",time:hm(n),br:b.n,late,date:fd(n),ph}}
+    else{await ref.update({out:hm(n),brOut:b.n,dOut:Math.round(d),phOut:ph||""});S.done={kind:"out",time:hm(n),br:b.n,late:0,date:fd(n),ph}}
   }catch(e){S.msg={t:"er",m:e.message||"Gagal menyimpan absen."}}
   S.busy=false;render();
 }
@@ -148,8 +154,14 @@ function vSet(){
   const rows=c.br.map((b,j)=>'<div class="row br" style="align-items:end;margin-bottom:6px"><div style="flex:2">'+i("n","Nama lokasi",b.n)+"</div>"+i("lat","Latitude",b.lat,"number").replace("<input",'<input step="any"')+i("lng","Longitude",b.lng,"number").replace("<input",'<input step="any"')+'<div style="flex:.6">'+i("r","Radius (m)",b.r,"number")+'</div><div style="flex:none;min-width:0;display:flex;gap:6px"><button class="btn sec" style="padding:9px" title="Pakai lokasi saya" onclick="lokasiSaya('+j+')">📍</button><button class="btn sec" style="padding:9px" title="Hapus" onclick="delBr('+j+')">✕</button></div></div>').join("");
   return '<div class="card"><h2>Lokasi Head Office &amp; Cabang Gudang</h2><p class="mu" style="margin-top:0">Berdiri di lokasi tersebut lalu tekan 📍 untuk mengisi koordinat. Karyawan hanya bisa absen di dalam radius salah satu lokasi.</p><div id="sf">'+rows+'<div style="margin:8px 0"><button class="btn sec" onclick="addBr()">+ Tambah lokasi</button></div><h2 style="margin-top:14px">Jam Kerja</h2><div class="row">'+i("start","Jam masuk",c.start,"time")+i("end","Jam pulang",c.end,"time")+i("grace","Toleransi (menit)",c.grace,"number")+'</div><label><input type="checkbox" name="selfie" style="width:auto" '+(c.selfie?"checked":"")+'> Wajib selfie saat absen</label><div style="margin-top:10px"><button class="btn" onclick="simpan()">Simpan</button></div></div>'+msgH()+"</div>";
 }
+const fd=d=>p2(d.getDate())+" "+["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"][d.getMonth()]+" "+d.getFullYear();
+function vDone(){
+  const d=S.done,c=S.cfg,late=d.kind==="in"&&d.late>0,cl=late?"er":"ok";
+  return '<div class="card" style="text-align:center;padding:28px 16px"><div style="width:110px;height:110px;border-radius:50%;background:var(--ok);color:#fff;font-size:64px;line-height:110px;margin:0 auto 18px">✓</div><h1 style="font-size:22px">Jam '+(d.kind==="in"?"masuk":"pulang")+' berhasil</h1><p class="mu">Jadwal: '+esc(d.date)+'<br><b>'+esc(d.br)+'</b><br>'+esc(c.start)+"–"+esc(c.end)+'</p><div style="font-size:48px;font-weight:700" class="'+cl+'">'+esc(d.time)+'</div><div class="'+cl+'" style="font-weight:600">'+(d.kind==="in"?(late?"Terlambat "+d.late+" menit":"Tepat waktu"):"Selesai bekerja")+'</div><p>Presensi Anda berhasil tersimpan.</p>'+(d.ph?'<img class="ph" style="width:64px;height:64px" src="'+esc(d.ph)+'" alt="">':"")+'<p class="mu" style="margin-top:4px">Selfie: tersimpan</p><div style="margin-top:16px"><button class="btn" onclick="S.done=null;S.tab=\'absen\';render()">Kembali ke beranda</button></div><p><a href="#" onclick="S.done=null;S.tab=\'riwayat\';render();return false" style="color:var(--pr)">Lihat daftar absensi</a></p></div>';
+}
 function render(){
   if(!S.db){return}
+  if(S.done){$("#app").innerHTML=vDone();return}
   const tabs=["absen","cuti","riwayat",...(S.admin?["dash","rekap","set"]:[])];
   const V={absen:vAbsen,cuti:vCuti,riwayat:vRiwayat,dash:vDash,rekap:vRekap,set:vSet};
   const keep=document.activeElement&&document.activeElement.closest("#sf,#lf");
