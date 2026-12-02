@@ -51,6 +51,13 @@ nav.bn{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background
 nav.bn button{flex:1;background:none;border:0;color:var(--mu);font:inherit;font-size:11px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;border-radius:0;padding:4px 0}
 nav.bn button span{font-size:20px}nav.bn button.on{color:var(--pr);font-weight:700}
 main{padding-bottom:96px}
+.sg{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px}.sg .mu{font-size:12px}.sg b{font-size:22px;color:var(--pr)}
+.lr{display:grid;grid-template-columns:1.4fr 1fr 1fr 18px;align-items:center;gap:6px;padding:12px 4px;border-top:1px solid var(--bd);cursor:pointer}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:30;display:flex;align-items:flex-end}
+.sheet{background:var(--card);width:100%;max-width:920px;margin:0 auto;border-radius:18px 18px 0 0;max-height:92%;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.sheet .shd{display:flex;justify-content:space-between;align-items:center;padding:16px 0;font-weight:700;font-size:18px;position:sticky;top:0;background:var(--card)}
+.sheet .shd button{background:none;border:0;color:var(--pr);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.sheet a{color:var(--pr)}
 </style></head>
 <body><script>
 const DEMO={users:[{id:"u1",n:"Budi (Karyawan)",pn:"Budi"},{id:"u2",n:"Sari (Karyawan)",pn:"Sari"},{id:"u3",n:"Andi (Karyawan)",pn:"Andi"},{id:"admin",n:"Admin HR",pn:"Admin HR"}]};
@@ -75,7 +82,7 @@ const p2=n=>String(n).padStart(2,"0");
 const dkey=d=>d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
 const hm=d=>p2(d.getHours())+":"+p2(d.getMinutes());
 const mins=t=>{const[a,b]=t.split(":");return+a*60+ +b};
-const S={uid:null,admin:false,db:null,user:null,bf:"",ann:[],sub:"dash",emp:[],q:"",edit:null,sim:LS.g("dm_s")===null||LS.g("dm_s")==="1",simB:+(LS.g("dm_b")||0),cfg:{br:["Head Office",...Array.from({length:11},(_,i)=>"Gudang "+(i+1))].map((n,i)=>({n,lat:-6.2+i*0.01,lng:106.8166,r:100})),start:"08:00",end:"17:00",grace:10,selfie:true,set:true},att:[],leaves:[],names:{},tab:"home",ym:dkey(new Date()).slice(0,7),msg:null,busy:false};
+const S={uid:null,admin:false,db:null,user:null,bf:"",ann:[],sub:"dash",emp:[],q:"",edit:null,hm:dkey(new Date()).slice(0,7),sh:null,sd:null,sim:LS.g("dm_s")===null||LS.g("dm_s")==="1",simB:+(LS.g("dm_b")||0),cfg:{br:["Head Office",...Array.from({length:11},(_,i)=>"Gudang "+(i+1))].map((n,i)=>({n,lat:-6.2+i*0.01,lng:106.8166,r:100})),start:"08:00",end:"17:00",grace:10,selfie:true,set:true},att:[],leaves:[],names:{},tab:"home",ym:dkey(new Date()).slice(0,7),msg:null,busy:false};
 const T={absen:"Absen",cuti:"Cuti & Izin",riwayat:"Riwayat",dash:"Dashboard",rekap:"Rekap",set:"Pengaturan"};
 const nm=id=>S.names[id]||"Karyawan";
 async function loadNames(){
@@ -105,8 +112,8 @@ async function absen(kind){
     if(!b)throw new Error(nb?"Anda di luar area kerja. Lokasi terdekat: "+nb.n+" ("+Math.round(nd)+" m, batas "+nb.r+" m).":"Lokasi cabang belum diatur oleh HR.");
     const n=new Date(),k=dkey(n),ref=S.db.collection("attendance").doc(S.uid+"_"+k);
     if(kind==="in"){const late=Math.max(0,mins(hm(n))-mins(c.start)-c.grace);
-      await ref.set({uid:S.uid,date:k,month:k.slice(0,7),in:hm(n),late,br:b.n,dIn:Math.round(d),phIn:ph||""});S.done={kind:"in",time:hm(n),br:b.n,late,date:fd(n),ph}}
-    else{await ref.update({out:hm(n),brOut:b.n,dOut:Math.round(d),phOut:ph||""});S.done={kind:"out",time:hm(n),br:b.n,late:0,date:fd(n),ph}}
+      await ref.set({uid:S.uid,date:k,month:k.slice(0,7),in:hm(n),late,br:b.n,dIn:Math.round(d),lat:pp.coords.latitude,lng:pp.coords.longitude,phIn:ph||""});S.done={kind:"in",time:hm(n),br:b.n,late,date:fd(n),ph}}
+    else{await ref.update({out:hm(n),brOut:b.n,dOut:Math.round(d),lat2:pp.coords.latitude,lng2:pp.coords.longitude,phOut:ph||""});S.done={kind:"out",time:hm(n),br:b.n,late:0,date:fd(n),ph}}
   }catch(e){S.msg={t:"er",m:e.message||"Gagal menyimpan absen."}}
   S.busy=false;render();
 }
@@ -139,7 +146,7 @@ async function unduh(){const dl=await claude.use("downloads");if(!dl)return;
 const msgH=()=>S.msg?'<div class="msg '+S.msg.t+'">'+esc(S.msg.m)+'</div>':"";
 const stat=(r)=>r.late>0?'<span class="tag wa">Terlambat '+r.late+" mnt</span>":'<span class="tag ok">Tepat waktu</span>';
 const greet=()=>{const h=new Date().getHours();return h<11?"pagi":h<15?"siang":h<18?"sore":"malam"};
-const go=t=>{S.tab=t;S.msg=null;render()},soon=n=>{S.msg={t:"wa",m:n+" akan tersedia saat modul HRIS ditambahkan."};render()};
+const go=t=>{S.tab=t;S.msg=null;S.sh=null;S.sd=null;render()},soon=n=>{S.msg={t:"wa",m:n+" akan tersedia saat modul HRIS ditambahkan."};render()};
 function vHome(){
   const t=today(),c=S.cfg,n=new Date(),dn=["Min","Sen","Sel","Rab","Kam","Jum","Sab"][n.getDay()],cl=!t?"":t.late>0?" red":" green",me=nm(S.uid);
   const st=t?(t.out?"Anda telah clock out pada pukul "+t.out:"Anda telah berhasil clock in pada pukul "+t.in+(t.late>0?" (terlambat "+t.late+" menit)":"")):"Anda belum clock in hari ini";
@@ -151,9 +158,43 @@ function vHome(){
   +'<div class="card"><div class="mg">'+it.map((x,i)=>'<button class="mi" onclick="'+x[2]+'"><span class="ic" style="background:hsl('+i*47+' 70% 55% / .2)">'+x[0]+"</span>"+x[1]+"</button>").join("")+"</div></div>"
   +'<div class="card"><h2>Pengumuman</h2>'+(an.map(a=>'<div style="padding:8px 0;border-top:1px solid var(--bd)"><b>'+esc(a.t)+'</b><div class="mu">'+esc(a.x)+"</div></div>").join("")||'<p class="mu" style="margin:0">Belum ada pengumuman.</p>')+"</div>";
 }
+const DN=["Min","Sen","Sel","Rab","Kam","Jum","Sab"],MN=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+function hist(){
+  const[y,m]=S.hm.split("-").map(Number),tk=dkey(new Date()),N=new Date(y,m,0).getDate(),mine={},lv={},rows=[],st={late:0,early:0,abs:0,noout:0,off:0,ok:0,leave:0,next:0};
+  S.att.filter(a=>a.uid===S.uid).forEach(a=>mine[a.date]=a);
+  S.leaves.filter(l=>l.uid===S.uid&&l.status==="disetujui").forEach(l=>{for(let t=new Date(l.from+"T00:00");dkey(t)<=l.to;t.setDate(t.getDate()+1))lv[dkey(t)]=l.type});
+  for(let d=1;d<=N;d++){const dt=new Date(y,m-1,d),k=dkey(dt),w=dt.getDay(),off=w===0||w===6,a=mine[k],past=k<tk;
+    if(a){if(a.late>0)st.late++;else st.ok++;if(a.out&&a.out<S.cfg.end)st.early++;if(!a.out&&past)st.noout++}
+    else if(off)st.off++;else if(lv[k])st.leave++;else if(past)st.abs++;else if(k>tk)st.next++;
+    rows.push({k,dt,off,a,lv:lv[k],today:k===tk,fut:k>tk,past})}
+  return{rows,st,y,m,N}}
+const openDay=k=>{if(!S.att.find(a=>a.id===S.uid+"_"+k))return;S.sh=k;S.sd=null;render()};
 function vRiwayat(){
-  const rows=S.att.filter(a=>a.uid===S.uid).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,31);
-  return '<div class="card"><h2>Riwayat Absensi</h2><div class="tw"><table><tr><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr>'+(rows.map(a=>"<tr><td>"+esc(a.date)+"</td><td>"+esc(a.in||"-")+"</td><td>"+esc(a.out||"-")+"</td><td>"+stat(a)+"</td></tr>").join("")||'<tr><td colspan="4" class="mu">Belum ada data.</td></tr>')+"</table></div></div>";
+  const{rows,st,y,m,N}=hist(),C=(l,v)=>"<div><div class=\"mu\">"+l+"</div><b>"+v+"</b></div>";
+  return '<h2 style="font-size:19px">Log presensi</h2><div class="card"><input type="month" value="'+S.hm+'" onchange="if(this.value){S.hm=this.value;render()}"><p style="font-weight:600;margin:14px 0">01 '+MN[m-1]+" "+y+" - "+N+" "+MN[m-1]+" "+y+'</p><div class="sg">'
+  +C("Terlambat masuk",st.late)+C("Pulang lebih awal",st.early)+C("Absen",st.abs)+C("Tidak clock out",st.noout)+C("Hari libur",st.off)+C("Tepat waktu",st.ok)+C("Cuti",st.leave)+C("Hari kerja berikutnya",st.next)+'</div></div>'
+  +'<div class="card" style="padding:4px 12px">'+rows.map(r=>{const a=r.a,sub=a?esc(a.br||"-"):r.off?"Libur":r.lv?"Cuti ("+esc(r.lv)+")":r.past?'<span class="er">Absen</span>':"Reguler";
+    return '<div class="lr" '+(a?'onclick="openDay(\''+r.k+'\')"':'style="cursor:default"')+'><div><div class="mu" style="font-weight:600">'+DN[r.dt.getDay()]+", "+p2(r.dt.getDate())+" "+MN[m-1]+(r.today?' <span class="tag" style="background:var(--pr);color:var(--prt);border-color:var(--pr)">Hari ini</span>':"")+'</div><div class="mu">'+sub+'</div></div><div class="'+(a&&a.late>0?"er":"")+'" style="font-size:17px;text-align:center">'+(a?esc(a.in):"-")+'</div><div style="font-size:17px;text-align:center">'+(a&&a.out?esc(a.out):"-")+'</div><div class="mu">'+(a?"›":"")+"</div></div>"}).join("")+"</div>";
+}
+function vSheet(){
+  const a=S.att.find(x=>x.id===S.uid+"_"+S.sh);if(!a){S.sh=null;S.sd=null;return ""}
+  const dt=new Date(S.sh+"T00:00"),full=DN[dt.getDay()]+", "+fd(dt),shift="Reguler ("+esc(S.cfg.start)+" - "+esc(S.cfg.end)+")",f=(l,v)=>'<div style="margin:14px 0"><div class="mu">'+l+'</div><div style="font-size:16px">'+v+"</div></div>";
+  let h;
+  if(S.sd){
+    const o=S.sd==="out",lat=o?a.lat2:a.lat,lng=o?a.lng2:a.lng,tm=o?a.out:a.in,ph=o?a.phOut:a.phIn,bn=o?(a.brOut||a.br):a.br,ds=o?a.dOut:a.dIn,has=typeof lat==="number"&&typeof lng==="number";
+    const map=has?'<iframe title="Peta lokasi" loading="lazy" style="border:0;width:100%;height:180px;border-radius:10px" src="https://www.openstreetmap.org/export/embed.html?bbox='+[lng-.003,lat-.002,lng+.003,lat+.002].join("%2C")+"&amp;layer=mapnik&amp;marker="+lat+"%2C"+lng+'"></iframe>':'<div class="mu" style="height:180px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);border-radius:10px;text-align:center;padding:8px">Koordinat tidak tersimpan untuk data ini</div>';
+    const img=ph?'<img src="'+esc(ph)+'" alt="Selfie" style="width:100%;height:180px;object-fit:cover;border-radius:10px">':'<div class="mu" style="height:180px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);border-radius:10px">Tidak ada selfie</div>';
+    h='<div class="shd"><span>Detail clock '+(o?"out":"in")+'</span><button onclick="S.sd=null;render()">Kembali</button></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+map+img+"</div>"
+    +f("Shift",shift)+f("Clock "+(o?"out":"in"),full+" pukul "+esc(tm))
+    +(o?"":f("Status",a.late>0?'<span class="er">Terlambat '+a.late+" menit</span>":'<span class="ok">Tepat waktu</span>'))
+    +f("Koordinat lokasi",has?lat.toFixed(6)+", "+lng.toFixed(6)+'<br><a href="https://www.google.com/maps?q='+lat+","+lng+'" target="_blank" rel="noopener">Buka di Google Maps</a>':"-")
+    +f("Nama lokasi GPS",esc(bn||"-"))+f("Jarak dari titik lokasi",ds!=null?esc(ds)+" m":"-")+f("Catatan","-");
+  }else{
+    let tot="-";if(a.in&&a.out){let x=mins(a.out)-mins(a.in);if(x<0)x+=1440;tot=Math.floor(x/60)+"j "+x%60+"m"}
+    const row=(l,t,k)=>'<div class="lr" '+(t?'onclick="S.sd=\''+k+'\';render()" style="grid-template-columns:30px 70px 1fr 18px"':'style="grid-template-columns:30px 70px 1fr 18px;cursor:default"')+'><span>📍</span><span style="font-size:17px">'+(t?esc(t):"-")+'</span><span class="mu" style="font-size:16px">'+l+'</span><span class="mu">'+(t?"›":"")+"</span></div>";
+    h='<div class="shd"><span>'+full+', '+dt.getFullYear()+'</span><button onclick="S.sh=null;render()">Tutup</button></div>'+f("Shift",shift)+f("Total jam kerja",tot)+row("Clock in",a.in,"in")+row("Clock out",a.out,"out");
+  }
+  return '<div class="ov" onclick="if(event.target===this){S.sh=null;S.sd=null;render()}"><div class="sheet">'+h+"</div></div>";
 }
 function vCuti(){
   const mine=S.leaves.filter(l=>l.uid===S.uid).sort((a,b)=>b.at-a.at);
@@ -220,10 +261,10 @@ function render(){
   if(keep&&!S.msg)return;
   const bn=[["home","🏠","Beranda"],["riwayat","🗓️","Kehadiran"],["cuti","📝","Pengajuan"],...(S.admin?[["admin","🛠️","Admin"]]:[]),["akun","👤","Akun"]];
   const V={home:vHome,riwayat:vRiwayat,cuti:vCuti,admin:vAdmin,akun:vAkun};
-  $("#app").innerHTML=(V[S.tab]||vHome)()+'<nav class="bn">'+bn.map(b=>'<button class="'+(b[0]===S.tab?"on":"")+'" onclick="go(\''+b[0]+'\')"><span>'+b[1]+"</span>"+b[2]+"</button>").join("")+"</nav>";
+  $("#app").innerHTML=(V[S.tab]||vHome)()+'<nav class="bn">'+bn.map(b=>'<button class="'+(b[0]===S.tab?"on":"")+'" onclick="go(\''+b[0]+'\')"><span>'+b[1]+"</span>"+b[2]+"</button>").join("")+"</nav>"+(S.sh?vSheet():"");
   tick();
 }
-function demoBar(){return '<div class="card"><label><input type="checkbox" style="width:auto" '+(S.sim?"checked":"")+' onchange="S.sim=this.checked;LS.s(\'dm_s\',this.checked?1:0);render()"> Simulasi lokasi (tanpa GPS) di:</label><select onchange="S.simB=+this.value;LS.s(\'dm_b\',this.value)">'+S.cfg.br.map((b,i)=>'<option value="'+i+'" '+(i===S.simB?"selected":"")+">"+esc(b.n)+"</option>").join("")+'</select><div class="row" style="margin-top:12px"><button class="btn sec" onclick="LS.r(\'dm_u\');location.reload()">Keluar</button><button class="btn sec" onclick="if(confirm(\'Hapus semua data demo?\')){LS.r(\'dm_db\');LS.r(\'dm_u\');location.reload()}">Reset data</button></div><p class="mu" style="margin:8px 0 0">Mode demo: data hanya tersimpan di HP ini.</p></div>'}
+function demoBar(){return '<div class="card"><label><input type="checkbox" style="width:auto" '+(S.sim?"checked":"")+' onchange="S.sim=this.checked;LS.s(\'dm_s\',this.checked?1:0);render()"> Simulasi lokasi (tanpa GPS) di:</label><select onchange="S.simB=+this.value;LS.s(\'dm_b\',this.value)">'+S.cfg.br.map((b,i)=>'<option value="'+i+'" '+(i===S.simB?"selected":"")+">"+esc(b.n)+"</option>").join("")+'</select><div class="row" style="margin-top:12px"><button class="btn sec" onclick="LS.r(\'dm_u\');location.reload()">Keluar</button><button class="btn sec" onclick="if(confirm(\'Hapus semua data demo?\')){LS.r(\'dm_db\');LS.r(\'dm_u\');location.reload()}">Reset data</button></div><p class="mu" style="margin:8px 0 0">Mode demo: data hanya tersimpan di HP ini.<br>Versi 0.5 (Log presensi) · 2 Des 2026</p></div>'}
 function tick(){const e=$("#clk");if(e){const n=new Date();e.textContent=hm(n)+":"+p2(n.getSeconds())}}
 setInterval(tick,1000);
 const to=0;
